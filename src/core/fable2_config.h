@@ -52,6 +52,16 @@ struct Values {
   // right-stick mapping (mouse_look_scale) is used. Defaults to false but is
   // still considered experimental.
   bool direct_mouse_look = false;
+  // Fallback for direct_mouse_look. When true (and direct_mouse_look is on) the
+  // OLD re-implemented orbit runs: the hook at CECCameraUpdateFrame rotates the
+  // world-space eye around a low-passed hero pivot and writes a look-at
+  // quaternion (2-axis orbit with independent yaw). This is a working but
+  // hand-rolled orbit (not 1:1 with the stick). When false the direct-mouse
+  // path offsets the game's target orbit angle (cam+68) and lets the native
+  // easing drive the camera -- the intended 1:1 path, but it is still being
+  // tuned (see plans/plan-direct-mouse-1to1.md), so the default is the legacy
+  // orbit until that path is confirmed to move the eye.
+  bool mouse_look_legacy_orbit = true;
   // Camera-look sensitivity: radians of camera rotation per host mouse pixel.
   // Signed so an axis direction can be flipped without a code change.
   float mouse_look_yaw_sens = -0.0022f;   // horizontal mouse -> camera yaw
@@ -75,6 +85,29 @@ struct Values {
   // a look direction. No rebuild needed to change these.
   int32_t mouse_look_yaw_axis = 2;   // default Z (local up -> orbit)
   int32_t mouse_look_pitch_axis = 0; // default X (local right -> pitch)
+  // 1:1 native right-stick injection: RightStickLookProcess_832BB018 (the game's
+  // active per-frame right-stick-Y consumer) reads the stick Y u16 and drives the
+  // camera orbit. The hotfunc override adds the per-frame mouse Y delta, scaled by
+  // this factor, to that u16 so the native orbit/easing/clamp pipeline runs with
+  // combined stick + mouse input (identical bounds to the stick). Scale is in
+  // stick u16 units per host mouse pixel. The stick is an int16 centered at 0 with
+  // full deflection at ~32768, so 512 px of mouse travel = a full deflection at
+  // the default 64. Signed: negative flips the direction.
+  int32_t mouse_look_stick_scale = 64;
+  // 1:1 native right-stick injection mode. When true (and mouse_look +
+  // direct_mouse_look are on) the RightStickLookProcess_832BB018 hotfunc override
+  // adds the per-frame mouse Y delta (scaled by mouse_look_stick_scale) to the
+  // right-stick Y u16, so the game's OWN orbit/easing/clamp pipeline runs with
+  // combined stick + mouse input. The mouse shares the stick's exact orbit
+  // bounds (no compounding past the native limits) because it feeds the same
+  // u16 the stick does. The legacy direct-mouse hook (fable2_hook_direct_mouse_
+  // look) resets the mouse delta once per frame but skips its orbit logic in this
+  // mode. Off by default (the legacy external orbit remains the default).
+  bool mouse_look_native_inject = false;
+  // Log the rest (pre-injection) and injected right-stick-Y u16 in the
+  // RightStickLookProcess override, capped, to calibrate mouse_look_stick_scale.
+  // Off by default.
+  bool mouse_look_stick_diag = false;
   // Active-camera (CECCamera) field offsets used by the direct-mouse-look hook
   // (bytes from the camera object). The look-orbit is reproduced by rotating
   // BOTH the orientation quaternions AND the world-space eye position around the
@@ -94,6 +127,14 @@ struct Values {
   int32_t camera_rot_tgt_off = 160;  // rotation-state target (quaternion)
   int32_t camera_rot_cur_off = 176;  // rotation-state current (quaternion)
   int32_t camera_eye_off = 144;      // world-space eye position (x,y,z)
+  // "Is this the hero-orbit camera?" flag offset. The direct-mouse-look hook
+  // fires for EVERY CECCamera, including cinematic/cutscene cameras that the
+  // game scripts on its own (opening movie, cut-in shots, ...). Orbiting those
+  // fights the cutscene and makes the camera go wild. The hero (player)
+  // camera has a flag of 1.0 at this offset; cutscene/secondary cameras have
+  // 0.0. The hook only orbits the camera when this flag is >= 0.5, leaving
+  // cinematic cameras untouched so cutscenes play normally.
+  int32_t camera_hero_flag_off = 108;
   // Distance from the hero to the camera eye (= the orbit radius). The game's
   // native stick orbit has a horizontal radius of ~3.1 (fit from a live
   // capture); tune this so the mouse orbit radius matches the game's.

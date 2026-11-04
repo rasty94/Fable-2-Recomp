@@ -9,9 +9,14 @@ default.xex
 # --- Build artifacts --------------------------------------------------------
 out
 generated
-.pi
 nul
+
+
+# --- AI Agent Stuff --------------------------------------------------------
+.pi
 pi-session-*.html
+.claude/*
+!.claude/skills/
 
 # --- Runtime logs written next to the exe (may land in the root when running
 #     with --game_data_root) ---------------------------------------------------
@@ -31,11 +36,11 @@ fps_probe.log
 # --- Manifest backup (pre-rename safety copy) --------------------------------
 fable_2_manifest.toml.bak
 
-# --- Helper scripts & images (kept out of the repo) ---------------------------
-*.ps1
-*.py
-*.sh
-*.png
+# --- Scratch helpers in the repo root -----------------------------------------
+/*.ps1
+/*.py
+/*.sh
+/*.png
 build_*.log
 rebuild.log
 rebuild2.log

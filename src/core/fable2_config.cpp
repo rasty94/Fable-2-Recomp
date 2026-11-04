@@ -87,6 +87,13 @@ mouse_look_scale = 256
 # EXPERIMENTAL (default false; may feel wrong in some scenes).
 direct_mouse_look = false
 
+# Fallback for direct_mouse_look. true (default) = use the OLD re-implemented
+# 2-axis external orbit (eye rotated around a low-passed hero pivot + look-at
+# quaternion, independent yaw); a working hand-rolled orbit. false = offset the
+# game's target orbit angle (cam+68) and let the native easing drive the camera
+# (the intended 1:1 path, still being tuned -- see plans/plan-direct-mouse-1to1.md).
+mouse_look_legacy_orbit = true
+
 # Camera-look sensitivity: radians of camera rotation per host mouse pixel
 # (signed; make it negative to flip the axis direction).
 mouse_look_yaw_sens = -0.0022
@@ -106,6 +113,23 @@ mouse_look_pitch_ceil = 4.067
 # flip a look direction.
 mouse_look_yaw_axis = 2
 mouse_look_pitch_axis = 0
+# 1:1 native right-stick injection: RightStickLookProcess_832BB018 adds the
+# per-frame mouse Y delta (scaled by this factor, in stick u16 units per host
+# mouse pixel) to the right-stick Y u16 so the native orbit pipeline runs with
+# combined stick + mouse input (identical bounds to the stick). The stick is an
+# int16 centered at 0 with full deflection ~32768, so 512 px = a full
+# deflection at the default 64. Negative flips the direction.
+mouse_look_stick_scale = 64
+# 1:1 native right-stick injection. true = the RightStickLookProcess_832BB018
+# hotfunc override adds the mouse Y delta to the right-stick Y u16 so the game's
+# OWN orbit/easing/clamp runs with combined stick + mouse input (identical
+# bounds to the stick). The legacy direct-mouse hook then only resets the delta
+# (no orbit). false = the legacy direct-mouse hook's orbit runs (external or
+# native target offset, per mouse_look_legacy_orbit).
+mouse_look_native_inject = false
+# Log the rest (pre-injection) and injected right-stick-Y u16 (capped) to
+# calibrate mouse_look_stick_scale. Off by default.
+mouse_look_stick_diag = false
 
 # Active-camera (CECCamera) field offsets (bytes from the camera object). The
 # look-orbit is reproduced by rotating BOTH the orientation quaternions AND the
@@ -119,6 +143,10 @@ mouse_look_pitch_axis = 0
 camera_rot_tgt_off = 160
 camera_rot_cur_off = 176
 camera_eye_off = 144
+# "Is this the hero-orbit camera?" flag. The hook only orbits the hero (player)
+# camera (flag 1.0) and skips cinematic/cutscene cameras (flag 0.0), so
+# cutscenes and scripted shots play normally instead of being hijacked.
+camera_hero_flag_off = 108
 # Distance from the hero to the camera eye (= orbit radius). The native stick
 # orbit's horizontal radius is ~3.1; tune so the mouse orbit matches.
 camera_distance = 3.1
@@ -310,6 +338,9 @@ bool Load(const std::filesystem::path& path) {
     values.direct_mouse_look =
         Read<bool>(input_table, "input", "direct_mouse_look", "boolean",
                    values.direct_mouse_look);
+    values.mouse_look_legacy_orbit =
+        Read<bool>(input_table, "input", "mouse_look_legacy_orbit", "boolean",
+                   values.mouse_look_legacy_orbit);
     values.mouse_look_yaw_sens = static_cast<float>(
         Read<double>(input_table, "input", "mouse_look_yaw_sens", "number",
                      values.mouse_look_yaw_sens));
@@ -328,6 +359,15 @@ bool Load(const std::filesystem::path& path) {
     values.mouse_look_pitch_axis = static_cast<int32_t>(Read<int64_t>(
         input_table, "input", "mouse_look_pitch_axis", "integer",
         values.mouse_look_pitch_axis));
+    values.mouse_look_stick_scale = static_cast<int32_t>(Read<int64_t>(
+        input_table, "input", "mouse_look_stick_scale", "integer",
+        values.mouse_look_stick_scale));
+    values.mouse_look_stick_diag = static_cast<bool>(
+        Read<bool>(input_table, "input", "mouse_look_stick_diag", "boolean",
+                   values.mouse_look_stick_diag));
+    values.mouse_look_native_inject = static_cast<bool>(
+        Read<bool>(input_table, "input", "mouse_look_native_inject", "boolean",
+                   values.mouse_look_native_inject));
     values.camera_rot_tgt_off = static_cast<int32_t>(Read<int64_t>(
         input_table, "input", "camera_rot_tgt_off", "integer",
         values.camera_rot_tgt_off));
@@ -337,6 +377,9 @@ bool Load(const std::filesystem::path& path) {
     values.camera_eye_off = static_cast<int32_t>(Read<int64_t>(
         input_table, "input", "camera_eye_off", "integer",
         values.camera_eye_off));
+    values.camera_hero_flag_off = static_cast<int32_t>(Read<int64_t>(
+        input_table, "input", "camera_hero_flag_off", "integer",
+        values.camera_hero_flag_off));
     values.camera_distance = static_cast<float>(Read<double>(
         input_table, "input", "camera_distance", "number",
         values.camera_distance));

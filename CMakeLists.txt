@@ -71,6 +71,9 @@ endif()
 # Grouped into per-category subfolders (frame/, os_notifications/, refcount/, ...);
 # glob recursively so new categories are picked up automatically.
 file(GLOB_RECURSE HOTFUNC_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/core/hotfunc/*.cpp)
+if(APPLE)  # ponytail: needs zlib-ng, see native_inflate.cmake guard below
+    list(FILTER HOTFUNC_SOURCES EXCLUDE REGEX "/hotfunc/zlib/")
+endif()
 
 set(FABLE2_SOURCES
     src/main.cpp
@@ -523,6 +526,11 @@ if(WIN32 AND FABLE2_NO_PE_CLEAN)
 elseif(WIN32)
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_FOUND)
+        execute_process(COMMAND ${Python3_EXECUTABLE} -c "import pefile"
+                        RESULT_VARIABLE FABLE2_PEFILE_MISSING OUTPUT_QUIET ERROR_QUIET)
+        if(FABLE2_PEFILE_MISSING)
+            message(FATAL_ERROR "The post-build PE cleaning needs pefile: ${Python3_EXECUTABLE} -m pip install pefile")
+        endif()
         add_custom_command(TARGET fable_2 POST_BUILD
             COMMAND ${Python3_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tools/repro/clean_pe.py
@@ -533,4 +541,10 @@ elseif(WIN32)
     else()
         message(STATUS "Python3 not found; skipping stable-hash PE cleaning")
     endif()
+endif()
+
+# Native zlib-ng for the game's inflate (src/core/hotfunc/zlib/NativeInflate.cpp).
+# ponytail: skipped on Apple until zlib-ng target/arm64 build is verified
+if(NOT APPLE)
+    include(src/core/hotfunc/zlib/native_inflate.cmake)
 endif()
